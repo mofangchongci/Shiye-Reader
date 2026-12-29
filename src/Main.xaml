@@ -1,0 +1,37 @@
+<Window x:Class="Reader.Main" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="拾页 · 阅读" Width="1140" Height="780" MinWidth="930" MinHeight="610" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" FontSize="14" Background="#F8F8F5" Foreground="#203C38">
+<Window.Resources>
+ <Style TargetType="Button">
+  <Setter Property="Padding" Value="15,9"/><Setter Property="Margin" Value="3"/><Setter Property="Background" Value="#E6EFEA"/><Setter Property="Foreground" Value="#19584E"/><Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Border x:Name="box" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="7"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="Opacity" Value=".72"/></Trigger>
+   <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".5"/></Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="TextBox"><Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="3"/><Setter Property="BorderBrush" Value="#D6E1DC"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+ <Style TargetType="ListBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="Transparent"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+ <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="9,9"/><Setter Property="Margin" Value="0,1"/></Style>
+</Window.Resources>
+<DockPanel Background="#F8F8F5">
+ <Border Name="Footer" DockPanel.Dock="Bottom" Padding="20,8" Background="#EAF0EC"><TextBlock Name="Status" FontSize="12" Foreground="#40635C" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/></Border>
+ <Border Name="Rail" DockPanel.Dock="Left" Background="#143E39" Width="158">
+ <DockPanel Margin="15,24">
+  <StackPanel DockPanel.Dock="Top" Margin="12,4,0,40">
+   <Path Stroke="#E1BD82" StrokeThickness="2" Data="M 0,0 L 13,4 26,0 26,18 13,22 0,18 Z M 13,4 L 13,22"/>
+   <TextBlock Text="拾页" Foreground="White" FontSize="26" FontWeight="Bold" Margin="0,9,0,0"/>
+   <TextBlock Text="R E A D E R" Foreground="#96B7AA" FontSize="11"/>
+  </StackPanel>
+  <StackPanel Name="Foot" DockPanel.Dock="Bottom"/>
+  <StackPanel Name="Nav"/>
+ </DockPanel>
+ </Border>
+ <DockPanel Name="Panel" Margin="28,23">
+  <TextBlock DockPanel.Dock="Top" Name="Heading" FontWeight="Bold" FontSize="26" Margin="3,0,0,16"/>
+  <WrapPanel Name="Tools" DockPanel.Dock="Top" Margin="0,0,0,14"/>
+  <Grid Name="Area"/>
+ </DockPanel>
+</DockPanel>
+</Window>
+
+

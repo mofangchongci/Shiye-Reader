@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net8.0-windows10.0.19041.0</TargetFramework><OutputType>WinExe</OutputType><UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><AssemblyName>ReaderWin</AssemblyName><ApplicationIcon>app.ico</ApplicationIcon><Version>0.1.0-beta</Version><Product>拾页 Shiye Reader</Product><Authors>Shiye Reader</Authors><RestorePackagesWithLockFile>true</RestorePackagesWithLockFile></PropertyGroup>
+<ItemGroup>
+<PackageReference Include="HtmlAgilityPack" Version="1.12.4"/>
+<PackageReference Include="Fizzler.Systems.HtmlAgilityPack" Version="1.2.1"/>
+<PackageReference Include="Newtonsoft.Json" Version="13.0.4"/>
+<PackageReference Include="Jint" Version="4.4.1"/>
+<PackageReference Include="Microsoft.Data.Sqlite.Core" Version="8.0.19"/>
+<PackageReference Include="SQLitePCLRaw.bundle_winsqlite3" Version="2.1.10"/>
+<PackageReference Include="System.Speech" Version="8.0.0"/>
+<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50"/>
+<EmbeddedResource Include="assets/bookSource.json" LogicalName="Shiye.DefaultSources" />
+<EmbeddedResource Include="assets/bg/*.jpg" LogicalName="Shiye.Background.%(Filename)" />
+<EmbeddedResource Include="assets/rules.md" LogicalName="Shiye.Rules" />
+</ItemGroup>
+</Project>
+
+
