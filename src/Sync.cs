@@ -11,7 +11,7 @@ public partial class Main{
    var item=data.FirstOrDefault(p=>p.Name==b.Name&&p.Author==b.Author);
    if(item==null)continue;
    int n=b.Chapters.FindIndex(c=>c.Name==item.Chapter);
-   b.Index=n>=0?n:Math.Clamp(item.Index,0,b.Chapters.Count-1);b.Offset=0;
+   b.Index=n>=0?n:Math.Clamp(item.Index,0,b.Chapters.Count-1);b.Offset=0;b.Anchor=null;
    if(item.Marks!=null)b.Marks=item.Marks.Where(p=>p.Key>=0&&p.Key<b.Chapters.Count).ToDictionary();
    Save(b);count++;
   }

@@ -39,15 +39,13 @@ public partial class Main{
   mode=Math.Clamp(Get("page-mode",0),0,modes.Length-1);shownPage=queuedTurn=0;
   spread=new Grid{IsHitTestVisible=false,ClipToBounds=true};paper.Children.Add(spread);
   SetMeasure();
-  paper.SizeChanged+=(_,_)=>{
-   if(!reading||paper==null)return;
-   var old=paper;
+  paper.SizeChanged+=(sender,_)=>{
+   if(!reading||sender!=paper||resizePending)return;
+   resizePending=true;
    Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
-    if(!reading||old!=paper)return;
-    var anchor=ActiveLeaf;var local=anchor==null?0:scroll.VerticalOffset-anchor.Y;
-    SetMeasure();scroll.UpdateLayout();
-    if(anchor!=null&&leaves.Contains(anchor)&&mode!=0)GoPage(PageAt(anchor,local),0);
-    else UpdateStatus();
+    if(!reading||sender!=paper)return;
+    resizePending=false;
+    Relayout(false);
    }));
   };
   paper.PreviewMouseWheel+=(_,e)=>{
@@ -75,37 +73,20 @@ public partial class Main{
  }
  void SwitchMode(int next){
   if(automatic)Auto();moving=false;ClearSelection();queuedTurn=0;
-  var leaf=ActiveLeaf;var anchor=ReadingAnchor();
+
   mode=next;Put("page-mode",mode);modeButton.Content=modes[mode]+"  ▾";
   play.Visibility=mode==0?Visibility.Visible:Visibility.Collapsed;
-  editing=true;SetMeasure();scroll.UpdateLayout();editing=false;
-  if(leaf!=null){
-   var y=AnchorY(anchor,leaf);
-   if(mode==0){scroll.ScrollToVerticalOffset(y);scroll.UpdateLayout();slices.Clear();spread.Children.Clear();}
-   else GoPage(PageAt(leaf,y-leaf.Y),0);
-  }
-  UpdateStatus();Reveal();
+  if(mode==0){slices.Clear();spread.Children.Clear();}
+  Relayout(false);Reveal();
  }
- record Position(TextBlock Block,double Part,double Y);
- Position ReadingAnchor(){
-  var l=ActiveLeaf;if(l==null)return null;
-  double y=scroll.VerticalOffset-l.Y;
-  var t=l.Paragraphs.Children.OfType<TextBlock>().LastOrDefault(t=>t.TranslatePoint(new Point(),l.Root).Y<=y+1);
-  return t==null?new(null,0,y):new(t,(y-t.TranslatePoint(new Point(),l.Root).Y)/Math.Max(1,t.ActualHeight),y);
- }
- double AnchorY(Position a,Leaf l)=>l.Y+(a?.Block==null?a?.Y??0:a.Block.TranslatePoint(new Point(),l.Root).Y+a.Part*a.Block.ActualHeight);
- void RefreshPages(){
-  paging.Clear();if(!reading||ActiveLeaf==null)return;
-  if(mode!=0)GoPage(PageAt(ActiveLeaf,scroll.VerticalOffset-ActiveLeaf.Y),0);
-  else PageStatus();
- }
- void GoPage(int n,int direction){
+ void GoPage(int n,int direction,bool preserve=false){
   var leaf=ActiveLeaf;if(leaf==null)return;
   if(direction!=0&&!selecting)ClearSelection();
   var cuts=Cuts(leaf);n=Math.Clamp(n,0,cuts.Count-1);shownPage=n-n%StepPages;
   double y=leaf.Y+cuts[shownPage];moving=false;
   if(mode==0){Glide(y-scroll.VerticalOffset);return;}
   editing=true;scroll.ScrollToVerticalOffset(y);scroll.UpdateLayout();editing=false;
+  if(!preserve)TrackPosition(leaf);
   DrawPages(leaf,direction);UpdateStatus();Fill();
  }
  void Turn(int sign){
@@ -118,7 +99,7 @@ public partial class Main{
   var neighbor=leaves.FirstOrDefault(t=>t.Index==idx);
   if(neighbor==null){queuedTurn=sign;failed.Remove(idx);FetchLeaf(idx);Toast("正在加载相邻章节…");return;}
   current.Index=idx;page=neighbor.Body;queuedTurn=0;notice.Visibility=Visibility.Collapsed;
-  GoPage(sign>0?0:Cuts(neighbor).Count-1,sign);current.Offset=scroll.VerticalOffset-neighbor.Y;Save(current);
+  GoPage(sign>0?0:Cuts(neighbor).Count-1,sign);current.Offset=scroll.VerticalOffset-neighbor.Y;current.Anchor=spot;Save(current);
  }
  void DrawPages(Leaf leaf,int direction){
   if(painting||mode==0||paper.ActualWidth<1)return;painting=true;

@@ -1,4 +1,5 @@
 using System.Windows.Documents;
+using System.Diagnostics;
 using System.Windows.Threading;
 using static Store;
 namespace Reader;
@@ -19,10 +20,10 @@ public partial class Main{
    var btn=Btn(cmd.title,cmd.go);btn.Foreground=Brushes.White;btn.Background=Brushes.Transparent;btn.Padding=new(9,6,9,6);bar.Children.Add(btn);
   }
   paper.Children.Add(selectionBar);paper.PreviewMouseDown+=PointerDown;paper.PreviewMouseMove+=PointerMove;paper.PreviewMouseUp+=PointerUp;
-  paper.LostMouseCapture+=(_,_)=>{if(paper!=null&&!paper.IsMouseCaptured){grabbing=selecting=false;edge?.Stop();}};
+  paper.LostMouseCapture+=(_,_)=>{if(paper!=null&&!paper.IsMouseCaptured){grabbing=selecting=false;edge?.Stop();paper.Cursor=Cursors.Arrow;}};
   edge=new(){Interval=TimeSpan.FromMilliseconds(25)};edge.Tick+=EdgeScroll;
  }
- void FinishGestures(){edge?.Stop();if(paper.IsMouseCaptured)paper.ReleaseMouseCapture();ClearSelection();grabbing=false;}
+ void FinishGestures(){StopDrag();edge?.Stop();if(paper.IsMouseCaptured)paper.ReleaseMouseCapture();ClearSelection();grabbing=false;}
  void ClearSelection(){
   selecting=false;startPick=endPick=null;edge?.Stop();highlights?.Children.Clear();
   if(selectionBar!=null)selectionBar.Visibility=Visibility.Collapsed;
@@ -158,11 +159,11 @@ public partial class Main{
   e.Handled=true;BeginPointer(e.GetPosition(paper),e.ChangedButton,e.ClickCount,true);
  }
  void BeginPointer(Point position,MouseButton button,int clicks,bool capture){
-  CloseDrawer();Reveal();ClearSelection();moving=false;if(automatic)Auto();
-  downPoint=prevPoint=pointer=position;prevTick=Environment.TickCount64;velocity=0;
+  StopDrag();CloseDrawer();Reveal();ClearSelection();moving=false;if(automatic)Auto();
+  downPoint=prevPoint=pointer=position;prevTick=Stopwatch.GetTimestamp();velocity=0;lastFrame=0;
   var hit=button==MouseButton.Left?TextHit(pointer,false):null;
   scroll.Focus();if(capture)paper.CaptureMouse();
-  if(hit==null){autoY=scroll.VerticalOffset;grabbing=true;paper.Cursor=Cursors.ScrollAll;return;}
+  if(hit==null){restoreIndex=-1;autoY=scroll.VerticalOffset;grabbing=true;paper.Cursor=Cursors.ScrollAll;return;}
   selecting=true;startPick=endPick=hit;paper.Cursor=Cursors.IBeam;edge.Start();
   if(clicks>=2){
    var t=(TextBlock)leaves.First(l=>l.Index==hit.Chapter).Paragraphs.Children[hit.Para];
@@ -182,9 +183,13 @@ public partial class Main{
  void MovePointer(Point position){
   pointer=position;
   if(grabbing){
-   double delta=prevPoint.Y-pointer.Y;var now=Environment.TickCount64;
-   if(mode==0){autoY=Math.Clamp(autoY+delta,0,scroll.ScrollableHeight);scroll.ScrollToVerticalOffset(autoY);velocity=.65*velocity+.35*delta/Math.Max(1,now-prevTick);}
-   prevTick=now;prevPoint=pointer;return;
+   double delta=prevPoint.Y-pointer.Y;
+   if(mode==0&&delta!=0){
+    long now=Stopwatch.GetTimestamp();
+    DragBy(delta,Stopwatch.GetElapsedTime(prevTick,now).TotalSeconds);
+    prevTick=now;
+   }
+   prevPoint=pointer;return;
   }
   if(selecting){if((pointer-downPoint).Length>3)Extend();return;}
   paper.Cursor=selectionBar.IsMouseOver?Cursors.Arrow:TextHit(pointer,false)!=null?Cursors.IBeam:Cursors.Hand;
@@ -199,6 +204,35 @@ public partial class Main{
   else if(Environment.TickCount64-lastEdge>600){lastEdge=Environment.TickCount64;Turn(sign);}
   Extend();
  }
+ bool coasting;
+ void StopDrag(){
+  coasting=false;velocity=0;
+  if(!grabbing)return;
+  grabbing=false;paper.Cursor=Cursors.Arrow;
+  if(paper.IsMouseCaptured)paper.ReleaseMouseCapture();
+ }
+ void DragBy(double delta,double dt){
+  double next=Math.Clamp(autoY+delta,0,scroll.ScrollableHeight);
+  dt=Math.Max(.0001,dt);
+  if(delta*velocity<0||dt>.1)velocity=0;
+  velocity+=((next-autoY)/dt-velocity)*(1-Math.Exp(-dt/.038));
+  autoY=next;
+  if(!SystemParameters.ClientAreaAnimation)scroll.ScrollToVerticalOffset(autoY);
+ }
+ void DragFrame(double dt){
+  if(coasting){
+   // Integrate exponential friction in seconds, independent of display refresh rate.
+   const double tau=.185;
+   double decay=Math.Exp(-dt/tau);
+   autoY=Math.Clamp(autoY+velocity*tau*(1-decay),0,scroll.ScrollableHeight);
+   velocity*=decay;
+   if(Math.Abs(velocity)<10||autoY<=0||autoY>=scroll.ScrollableHeight){
+    coasting=false;scroll.ScrollToVerticalOffset(autoY);return;
+   }
+  }
+  double lag=scroll.VerticalOffset-autoY;
+  if(Math.Abs(lag)>.01)scroll.ScrollToVerticalOffset(autoY+(Math.Abs(lag)<.4?0:lag*Math.Exp(-dt/.009)));
+ }
  void PointerUp(object sender,MouseButtonEventArgs e){
   if(!grabbing&&!selecting)return;
   e.Handled=true;EndPointer(e.GetPosition(paper));
@@ -207,7 +241,12 @@ public partial class Main{
   bool drag=grabbing;grabbing=selecting=false;
   if(paper.IsMouseCaptured)paper.ReleaseMouseCapture();edge.Stop();paper.Cursor=Cursors.Arrow;
   if(drag){
-   if(mode==0&&Environment.TickCount64-prevTick<90&&Math.Abs(velocity)>.1)Glide(Math.Clamp(velocity*160,-900,900));
+   if(mode==0){
+    double age=Stopwatch.GetElapsedTime(prevTick).TotalSeconds;
+    velocity=Math.Clamp(velocity,-3600,3600)*Math.Clamp((.09-age)/.06,0,1);
+    coasting=SystemParameters.ClientAreaAnimation&&Math.Abs(velocity)>65;
+    if(!coasting)scroll.ScrollToVerticalOffset(autoY);
+   }
    else if(mode!=0){double d=mode==1?downPoint.Y-p.Y:downPoint.X-p.X;if(Math.Abs(d)>35)Turn(Math.Sign(d));}
   }else if(SelectedText().Length>0){
    selectionBar.Margin=new(Math.Clamp(p.X-96,8,paper.ActualWidth-248),Math.Max(6,p.Y-59),0,0);selectionBar.Visibility=Visibility.Visible;

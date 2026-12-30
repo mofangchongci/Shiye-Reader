@@ -2,7 +2,7 @@
 <h1 align="center">拾页 · Shiye Reader</h1>
 <p align="center">Windows 桌面阅读器 · 连续跨章 · 双栏排版 · 多源搜索</p>
 
-<p align="center"><a href="https://github.com/mofangchongci/Shiye-Reader/releases/download/v0.1.0-beta/Shiye-Reader-v0.1.0-beta-win-x64.zip"><strong>下载 Windows x64 便携版</strong></a> · <a href="https://github.com/mofangchongci/Shiye-Reader/releases/tag/v0.1.0-beta">版本说明与校验值</a></p>
+<p align="center"><a href="https://github.com/mofangchongci/Shiye-Reader/releases/download/v0.1.1-beta/Shiye-Reader-v0.1.1-beta-win-x64.zip"><strong>下载 Windows x64 便携版</strong></a> · <a href="https://github.com/mofangchongci/Shiye-Reader/releases/tag/v0.1.1-beta">版本说明与校验值</a></p>
 
 ![阅读界面](docs/images/reader.png)
 

@@ -62,6 +62,7 @@ public partial class Main{
   scroll=new ScrollViewer{Content=stream,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,PanningMode=PanningMode.VerticalOnly,CanContentScroll=false,Focusable=true};
   paper.Children.Add(scroll);
   scroll.PreviewMouseWheel+=(_,e)=>{if(Keyboard.Modifiers==ModifierKeys.Control)Adjust("size",e.Delta>0?1:-1);else Glide(-e.Delta*1.12);e.Handled=true;};
+  spot=null;localOffset=0;resizePending=false;
   InitModes();InitGestures();InitDecor();
   scroll.ScrollChanged+=OnScrolled;
   scroll.OpacityMask=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(0,1),GradientStops=new GradientStopCollection{new(Colors.Transparent,0),new(Colors.Black,.026),new(Colors.Black,.962),new(Colors.Transparent,1)}};
@@ -75,7 +76,7 @@ public partial class Main{
   persist.Start();lastSave=DateTime.UtcNow;
   BuildBars();Reveal();Slide(surface,0,12);
   CompositionTarget.Rendering+=Frame;
-  ShowChapter(current.Index,current.Offset);
+  ShowChapter(current.Index,current.Offset,true);
  }
  void EndReader(){
   CancelPreview();FinishGestures();paging.Clear();slices.Clear();Remember();FlushTime();persist.Tick-=CountTime;revision++;CompositionTarget.Rendering-=Frame;idle?.Stop();toastTimer?.Stop();persist?.Stop();
@@ -88,7 +89,8 @@ public partial class Main{
   if(!reading||current==null||leaves.Count==0)return;
   var l=leaves.FirstOrDefault(x=>x.Index==current.Index);if(l==null)return;
   var off=restoreIndex==current.Index?restoreTail:Math.Max(0,scroll.VerticalOffset-l.Y);
-  if(Math.Abs(current.Offset-off)>.25){current.Offset=off;Save(current);}
+  if(resizePending)off=localOffset;
+  if(Math.Abs(current.Offset-off)>.25||current.Anchor!=spot){current.Anchor=spot;current.Offset=off;Save(current);}
   lastSave=DateTime.UtcNow;
  }
  void Toast(string s){
@@ -145,17 +147,18 @@ public partial class Main{
   mark.Foreground=current.Marks.ContainsKey(i)?tint:muted;
   if(mark.Content is StackPanel icons&&icons.Children[0] is TextBlock glyph)glyph.Text=current.Marks.ContainsKey(i)?"\uE735":"\uE734";
  }
- void Auto(){if(mode!=0){SwitchMode(0);}automatic=!automatic;moving=false;autoY=scroll.VerticalOffset;play.Content=automatic?"暂停滚动":"自动滚动";lastFrame=0;}
+ void Auto(){StopDrag();restoreIndex=-1;if(mode!=0){SwitchMode(0);}automatic=!automatic;moving=false;autoY=scroll.VerticalOffset;play.Content=automatic?"暂停滚动":"自动滚动";lastFrame=0;}
  void Glide(double distance){
-  restoreIndex=-1;if(automatic)Auto();
+  StopDrag();restoreIndex=-1;if(automatic)Auto();
   var y=scroll.VerticalOffset;target=Math.Clamp((moving?target:y)+distance,0,scroll.ScrollableHeight);
   if(distance>0&&target<=y&&failed.ContainsKey(leaves.LastOrDefault()?.Index+1??-1))Toast("下一章加载失败   ·   按 R 重试");
   if(!SystemParameters.ClientAreaAnimation){scroll.ScrollToVerticalOffset(target);return;}
   moving=true;
  }
  void Frame(object sender,EventArgs args){
-  if(!reading||editing||(!moving&&!automatic)||args is not RenderingEventArgs evt)return;
+  if(!reading||editing||(!moving&&!automatic&&!coasting&&!grabbing)||args is not RenderingEventArgs evt)return;
   var now=evt.RenderingTime.TotalSeconds;var dt=lastFrame==0?.016:Math.Clamp(now-lastFrame,0,.05);lastFrame=now;
+  if(grabbing||coasting){if(mode==0&&SystemParameters.ClientAreaAnimation)DragFrame(dt);return;}
   if(automatic){
    if(!IsActive||drawer!=null)return;
    AdvanceAutomatic(dt);
@@ -199,9 +202,9 @@ public partial class Main{
   }
   if(l.Root.Children[2] is Border bar)bar.Background=tint;
  }
- void ShowChapter(int i,double offset=0){
+ void ShowChapter(int i,double offset=0,bool resume=false){
   var b=current;if(!reading||i<0||i>=b.Chapters.Count)return;
-  CloseDrawer();ClearSelection();paging.Clear();queuedTurn=0;int ver=++revision;loading=new();failed=new();moving=false;if(automatic)Auto();speech?.SpeakAsyncCancelAll();
+  StopDrag();CloseDrawer();ClearSelection();paging.Clear();queuedTurn=0;int ver=++revision;loading=new();failed=new();moving=false;if(automatic)Auto();speech?.SpeakAsyncCancelAll();
   restoreIndex=-1;
   var known=leaves.FirstOrDefault(l=>l.Index==i);
   if(known==null&&b.Origin!=""&&Get<string>(Cache(b,i))==null)Toast("正在加载  "+b.Chapters[i].Name);
@@ -210,13 +213,11 @@ public partial class Main{
     var body=known==null?await Body(b,i):"";if(!reading||ver!=revision)return;
     var leaf=known??MakeLeaf(i,body);editing=true;
     leaves.Clear();stream.Children.Clear();leaves.Add(leaf);stream.Children.Add(leaf.Root);page=leaf.Body;
-    scroll.UpdateLayout();scroll.ScrollToVerticalOffset(offset);scroll.UpdateLayout();
-    if(i+1<b.Chapters.Count&&offset>scroll.VerticalOffset+1&&offset<leaf.Root.ActualHeight){
-     restoreIndex=i;restoreTail=offset;
-    }
-    b.Index=i;b.Offset=offset;Save(b);editing=false;
+    b.Index=i;localOffset=offset;spot=resume?b.Anchor:null;
+    scroll.UpdateLayout();RestorePosition(leaf);
+    b.Anchor=spot;b.Offset=localOffset;Save(b);editing=false;
     notice.Visibility=Visibility.Collapsed;UpdateStatus();Slide(stream,0,9);
-    RefreshPages();Fill();scroll.Focus();
+    Fill();scroll.Focus();
    }catch(Exception ex){if(reading&&revision==ver){editing=false;Toast(ex.GetBaseException().Message+"   ·   按 R 重试");failed[i]=ex.Message;}}
   });
  }
@@ -260,11 +261,14 @@ public partial class Main{
  }
  void OnScrolled(object sender,ScrollChangedEventArgs e){
   if(!reading||editing||leaves.Count==0)return;
+  if(resizePending||e.ViewportWidthChange!=0||e.ViewportHeightChange!=0)return;
   PaintSelection();if(mode!=0){PageStatus();return;}
   var y=scroll.VerticalOffset;
   var leaf=leaves.LastOrDefault(x=>x.Y<=y+1)??leaves[0];
   if(y>=scroll.ScrollableHeight-1&&y>0&&leaves[^1].Index==current.Chapters.Count-1&&e.VerticalChange>0)leaf=leaves[^1];
+  if(e.VerticalChange!=0)TrackPosition(leaf);
   if(current.Index!=leaf.Index){
+   current.Anchor=spot;
    restoreIndex=-1;current.Index=leaf.Index;current.Offset=Math.Max(0,y-leaf.Y);page=leaf.Body;Save(current);
   }
   UpdateStatus();Fill();
@@ -395,15 +399,5 @@ public partial class Main{
   }
   Reflow();
  }
- void Reflow(){
-  if(leaves.Count==0)return;
-  editing=true;moving=false;
-  var l=leaves.First(x=>x.Index==current.Index);
-  FrameworkElement a=l.Paragraphs.Children.OfType<TextBlock>().LastOrDefault(t=>t.TranslatePoint(new Point(),scroll).Y<=0)??l.Title;
-  var offset=a.TranslatePoint(new Point(),scroll).Y;
-  var part=offset/Math.Max(1,a.ActualHeight);
-  SetMeasure();foreach(var item in leaves)ApplyLeaf(item);
-  scroll.UpdateLayout();autoY=scroll.VerticalOffset+a.TranslatePoint(new Point(),scroll).Y-(offset>0?offset:part*a.ActualHeight);
-  scroll.ScrollToVerticalOffset(autoY);scroll.UpdateLayout();editing=false;RefreshPages();UpdateStatus();PaintSelection();
- }
+ void Reflow()=>Relayout(true);
 }

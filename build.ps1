@@ -14,7 +14,7 @@ if (!$SkipTests) {
     if ($test.ExitCode -ne 0) { throw 'Tests failed' }
 }
 New-Item -ItemType Directory -Force dist | Out-Null
-$zip = 'dist/Shiye-Reader-v0.1.0-beta-win-x64.zip'
+$zip = 'dist/Shiye-Reader-v0.1.1-beta-win-x64.zip'
 Compress-Archive -LiteralPath 'out/build/ReaderWin.exe','LICENSE','THIRD_PARTY.md','licenses','docs/阅读操作.md','PRIVACY.md' -DestinationPath $zip -Force
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
-"$hash  Shiye-Reader-v0.1.0-beta-win-x64.zip" | Set-Content -Encoding ascii -LiteralPath dist/SHA256SUMS.txt
+"$hash  Shiye-Reader-v0.1.1-beta-win-x64.zip" | Set-Content -Encoding ascii -LiteralPath dist/SHA256SUMS.txt

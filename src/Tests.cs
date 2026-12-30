@@ -130,6 +130,9 @@ public partial class Main{
   var near=anchor.Root.ActualHeight-85;scroll.ScrollToVerticalOffset(anchor.Y+near);Pump();Home();
   Open(Shelf().Single(x=>x.Id==book.Id));Pump(300);
   Tests.Check(current.Index==wanted&&Math.Abs(scroll.VerticalOffset-leaves.Single(x=>x.Index==wanted).Y-near)<3,"resume within last viewport of chapter");
+  Adjust("size",4);Pump();
+  Tests.Check(current.Index==wanted&&Math.Abs(ActiveLeaf.Y+ActiveLeaf.Root.ActualHeight-scroll.VerticalOffset-85)<15,"reflow near chapter boundary");
+  Adjust("size",-4);Pump();
   theme=3;Palette();BuildBars();Reflow();Pump(260);Shot("night");
   var now=leaves.Single(x=>x.Index==wanted);
   var snippet=(string)((TextBlock)now.Paragraphs.Children[0]).Tag;
@@ -156,7 +159,52 @@ public partial class Main{
   scroll.ScrollToVerticalOffset(point-35);Pump(150);Auto();
   for(int frame=0;frame<100;frame++)AdvanceAutomatic(.016);
   Pump(120);Tests.Check(current.Index==1&&scroll.VerticalOffset>point,"automatic scrolling crosses into next chapter");
-  Home();
+  Home();CheckReadingPosition();
+ }
+ void CheckReadingPosition(){
+  var book=new Book{Name="重排测试",Chapters=[new("第一章","long")]};
+  Put(Cache(book,0),string.Concat(Enumerable.Repeat("晚风吹过树林，山谷里的灯火慢慢亮了起来。",180)));
+  Open(book);Pump(300);
+  var oldWidth=Width;var oldHeight=Height;var oldColumn=column;
+  column=1348;Width=960;Height=650;Reflow();Pump();
+  scroll.ScrollToVerticalOffset(1400);Pump();
+  var saved=spot;
+  Tests.Check(saved!=null&&saved.Character>500,"character within long paragraph");
+  void CheckLine(string action){
+   Pump(180);
+   double? y=CharacterY(ActiveLeaf,saved);
+   double error=Math.Abs((y??-9999)-scroll.VerticalOffset-saved.Ratio*scroll.ViewportHeight);
+   Tests.Log.Add($"{action} drift {error:F2} DIP");
+   Tests.Check(error<2&&spot==saved,action);
+  }
+  Width=1390;Height=810;CheckLine("wider window");
+  WindowState=WindowState.Maximized;CheckLine("maximize");
+  WindowState=WindowState.Normal;CheckLine("restore window");
+  Fullscreen();CheckLine("enter fullscreen");Fullscreen();CheckLine("exit fullscreen");
+  for(int i=0;i<6;i++){Width=960+i%2*340;Pump(50);}
+  CheckLine("repeated resize");
+  Adjust("size",5);Adjust("tracking",1);Adjust("indent",-1);CheckLine("font spacing and indentation");
+  SwitchMode(5);Pump();
+  Tests.Check(slices.Any(slice=>CharacterY(ActiveLeaf,saved)>=slice.Start&&CharacterY(ActiveLeaf,saved)<slice.End),"same character in spread");
+  SwitchMode(0);CheckLine("return to scroll");
+  Home();Width=995;Height=670;Pump();Open(Shelf().Single(b=>b.Id==book.Id));CheckLine("reopen at different width");
+  BeginPointer(new Point(10,300),MouseButton.Left,1,false);
+  DragBy(24,.016);DragFrame(.016);scroll.UpdateLayout();
+  Tests.Check(scroll.VerticalOffset<=autoY&&scroll.VerticalOffset>autoY-10,"drag follows pointer within frame");
+  DragBy(-15,.012);Tests.Check(velocity<0,"drag direction reversal");
+  prevTick=0;EndPointer(new Point(10,291));Pump();
+  Tests.Check(!coasting&&Math.Abs(autoY-scroll.VerticalOffset)<1,"pause before release stops immediately");
+  BeginPointer(new Point(10,300),MouseButton.Middle,1,false);
+  DragBy(38,.018);prevTick=System.Diagnostics.Stopwatch.GetTimestamp();EndPointer(new Point(10,262));
+  if(SystemParameters.ClientAreaAnimation){
+   double y=autoY,v=velocity;DragFrame(.016);
+   Tests.Check(coasting&&autoY>y&&velocity>0&&velocity<v,"release momentum slows down");
+   BeginPointer(new Point(10,200),MouseButton.Left,1,false);
+   Tests.Check(!coasting&&velocity==0,"new press cancels momentum");
+   EndPointer(new Point(10,200));
+  }
+  Adjust("size",-5);Adjust("tracking",-1);Adjust("indent",1);column=oldColumn;
+  Home();Width=oldWidth;Height=oldHeight;
  }
  void CheckPages(){
   var l=ActiveLeaf;var t=(TextBlock)l.Paragraphs.Children[0];

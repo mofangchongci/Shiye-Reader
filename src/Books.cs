@@ -4,10 +4,11 @@ using System.Xml.Linq;
 using System.Net.Http.Headers;
 
 record Chapter(string Name,string Url);
+record ReadingSpot(string Url,int Paragraph,int Character,double Ratio);
 class Book{
  public string Id=Guid.NewGuid().ToString("N"),Name="",Author="",Origin="",Url="",Intro="",Group="";
  public string Cover="",Tags="";
- public int Index;public double Offset;
+ public int Index;public double Offset;public ReadingSpot Anchor;
  public List<Chapter> Chapters=[];
  public Dictionary<int,string> Marks=new();
  public Dictionary<string,string> Vars=new();
