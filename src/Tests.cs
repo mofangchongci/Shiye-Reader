@@ -151,9 +151,14 @@ public partial class Main{
    if(url.EndsWith("/2")&&++attempts==1)throw new IOException("模拟断线");
    return "<article id='text'>"+string.Concat(Enumerable.Repeat("测试正文。<br>",40))+"</article>";
   };
-  Home();Open(sample);Pump(500);
+  void WaitForLoad(Func<bool> ready){
+   var timer=System.Diagnostics.Stopwatch.StartNew();
+   while(!ready()&&timer.ElapsedMilliseconds<5000)Pump(40);
+   Tests.Log.Add($"Load after {timer.ElapsedMilliseconds} ms, attempts {attempts}, chapters {leaves.Count}, failed {failed.Count}");
+  }
+  Home();Open(sample);WaitForLoad(()=>failed.ContainsKey(1));
   Tests.Check(leaves.Count==1&&failed.ContainsKey(1)&&current.Index==0,"preload failure keeps previous text");
-  Retry();Pump(350);Tests.Check(leaves.Count==2&&attempts==2&&current.Index==0,"retry appends missing chapter");
+  Retry();WaitForLoad(()=>leaves.Count==2||failed.ContainsKey(1));Tests.Check(leaves.Count==2&&attempts==2&&current.Index==0,"retry appends missing chapter");
   var point=leaves[1].Y;scroll.ScrollToVerticalOffset(point-48);Pump(120);Glide(165);Pump(550);
   Tests.Check(current.Index==1&&scroll.VerticalOffset>point+90,"wheel animation crosses cached network boundary");
   scroll.ScrollToVerticalOffset(point-35);Pump(150);Auto();
